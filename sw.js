@@ -1,5 +1,5 @@
 // Guarda o app no aparelho para abrir sem internet. Nenhum dado seu passa por aqui.
-const CACHE = 'patrimonio-v3';
+const CACHE = 'patrimonio-v4';
 const ARQUIVOS = ['./', 'index.html', 'manifest.webmanifest', 'icone-180.png', 'icone-192.png', 'icone-512.png'];
 self.addEventListener('install', e => e.waitUntil(
   caches.open(CACHE).then(c => c.addAll(ARQUIVOS.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
