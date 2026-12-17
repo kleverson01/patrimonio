@@ -102,6 +102,7 @@ dialog::backdrop{background:rgba(5,18,24,.5)}
 .acc{background:var(--card);border-radius:14px;padding:12px 14px 14px;margin-bottom:10px}
 .acc .h{display:flex;justify-content:space-between;gap:10px;align-items:baseline;margin-bottom:8px}
 .acc .h b{font-weight:650;overflow-wrap:anywhere}
+.row:first-child{border-top:0}#metar .row{border-top:1px solid var(--line)}
 .stack>*+*{margin-top:14px}
 #toast{position:fixed;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 92px);margin:0 auto;max-width:420px;background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:12px;text-align:center;font-size:15px;z-index:20;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.on{opacity:1}
@@ -131,7 +132,7 @@ const norm=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUp
 function valido(d){
   const n=x=>Number.isFinite(x), dt=x=>/^\d{4}-\d\d-\d\d$/.test(x);
   return d&&d.v===1&&Array.isArray(d.contas)&&Array.isArray(d.analises)&&Array.isArray(d.movs)&&
-    d.contas.every(c=>c&&typeof c.id==='string'&&/^[\w-]+$/.test(c.id)&&typeof c.nome==='string'&&(c.tipo==='fin'||c.tipo==='bem'))&&
+    d.contas.every(c=>c&&typeof c.id==='string'&&/^[\w-]+$/.test(c.id)&&typeof c.nome==='string'&&['fin','bem','terc'].includes(c.tipo))&&
     d.analises.every(a=>a&&/^[\w-]+$/.test(a.id)&&dt(a.data)&&a.vals&&Object.values(a.vals).every(v=>Array.isArray(v)&&n(v[0])&&n(v[1])))&&
     d.movs.every(m=>m&&/^[\w-]+$/.test(m.id)&&dt(m.data)&&n(m.valor)&&(m.tipo==='aporte'||m.tipo==='retirada'))&&
     (d.inv===undefined||Array.isArray(d.inv)&&d.inv.every(i=>i&&/^[\w-]+$/.test(i.id)&&typeof i.nome==='string'&&(!i.data||dt(i.data))&&(!i.venc||dt(i.venc))&&n(i.compra)&&n(i.bruto)&&n(i.ir)&&
@@ -177,7 +178,9 @@ const campo=c=>c?(c<0?'-':'')+num(Math.abs(c)):'';
 
 /* ========== Cálculos ========== */
 const val=(a,id)=>{const v=a.vals[id];return v?v[0]+v[1]:0};
-function tot(a){let fin=0,bem=0;for(const c of S.contas){const v=val(a,c.id);c.tipo==='fin'?fin+=v:bem+=v}return{fin,bem,pat:fin+bem}}
+// dinheiro de outra pessoa (tipo 'terc') nunca entra no financeiro, no patrimônio, na meta ou nos gráficos gerais
+const GRUPO={fin:['Financeiro','var(--fin)'],bem:['Bens e reservas','var(--bens)'],terc:['De outra pessoa','var(--muted)']};
+function tot(a){const t={fin:0,bem:0,terc:0};for(const c of S.contas)t[c.tipo]+=val(a,c.id);return{...t,pat:t.fin+t.bem}}
 function fluxo(de,ate){let e=0,s=0,n=0;for(const m of S.movs)if(m.data>de&&m.data<=ate){n++;m.tipo==='aporte'?e+=m.valor:s+=m.valor}return{e,s,n,liq:e-s}}
 
 /* ========== Telas ========== */
@@ -248,12 +251,12 @@ function tInicio(){
     ${f.n?`${f.e?varLinha('Aportes',f.e):''}${f.s?varLinha('Retiradas',-f.s):''}${varLinha('Rendimento do financeiro',df-f.liq,u.fin>0?(df-f.liq)/u.fin*100:null)}`:''}</div>
     ${f.n?`<p class="muted small" style="margin:8px 4px 0">Rendimento é a variação do financeiro sem contar aportes e retiradas.</p>`:`<button class="link" data-a="mov" data-d="${a.data}">Registrar aporte ou retirada do período</button>`}</section>`;
   }
-  const bloco=(tipo,tit,cor)=>{
+  const bloco=(tipo,nota='')=>{const tit=GRUPO[tipo][0];
     const L=S.contas.filter(c=>c.tipo===tipo&&(val(a,c.id)||(ant&&val(ant,c.id)))); if(!L.length)return '';
-    const mx=Math.max(...S.contas.map(c=>val(a,c.id)),1);
+    const mx=Math.max(...S.contas.filter(c=>tipo==='terc'?c.tipo==='terc':c.tipo!=='terc').map(c=>val(a,c.id)),1);
     return `<section><h2>${tit}</h2><div class="list">${L.map(c=>{const v=val(a,c.id),d=ant?v-val(ant,c.id):0;
-      return `<button class="row" data-a="verconta" data-id="${c.id}"><span style="flex:1"><span class="name">${esc(c.nome)}</span>${S.oculto?'':`<span class="bar" style="display:block;width:${Math.max(0,v)/mx*100}%;background:var(${cor})"></span>`}</span><span class="r n">${brl(v)}${ant?`<br><span class="small ${cls(d)}">${d?dif(d):'sem mudança'}</span>`:''}</span></button>`}).join('')}</div></section>`};
-  return h+bloco('fin','Financeiro','--fin')+bloco('bem','Bens e reservas','--bens');
+      return `<button class="row" data-a="verconta" data-id="${c.id}"><span style="flex:1"><span class="name">${esc(c.nome)}</span>${S.oculto?'':`<span class="bar" style="display:block;width:${Math.max(0,v)/mx*100}%;background:${GRUPO[tipo][1]}"></span>`}</span><span class="r n">${brl(v)}${ant?`<br><span class="small ${cls(d)}">${d?dif(d):'sem mudança'}</span>`:''}</span></button>`}).join('')}</div>${nota?`<p class="muted small" style="margin:8px 4px 0">${nota}</p>`:''}</section>`};
+  return h+blocoVenc()+blocoMeta(t)+bloco('fin')+bloco('bem')+bloco('terc','Está na sua conta, mas não entra no seu patrimônio, na meta nem nos gráficos gerais.');
 }
 
 const vistas=()=>`<div class="seg" style="margin-bottom:16px">${[['analises','Análises'],['aportes','Aportes e retiradas']].map(([k,t])=>`<button data-a="vista" data-v="${k}" aria-pressed="${H.vista===k}">${t}</button>`).join('')}</div>`;
@@ -274,7 +277,7 @@ function series(){
   let A=S.analises;
   if(H.periodo!=='tudo'){const d=new Date(A.at(-1).data+'T12:00');d.setMonth(d.getMonth()-+H.periodo);const l=iso(d.getFullYear(),d.getMonth()+1,d.getDate());A=A.filter(a=>a.data>=l)}
   const k=H.serie,c=S.contas.find(c=>c.id===k);
-  const s=k==='geral'?[['Patrimônio','var(--ink)',a=>tot(a).pat],['Financeiro','var(--fin)',a=>tot(a).fin]]:k==='fin'?[['Financeiro','var(--fin)',a=>tot(a).fin]]:k==='bem'?[['Bens e reservas','var(--bens)',a=>tot(a).bem]]:[[c.nome,c.tipo==='fin'?'var(--fin)':'var(--bens)',a=>val(a,k)]];
+  const s=k==='geral'?[['Patrimônio','var(--ink)',a=>tot(a).pat],['Financeiro','var(--fin)',a=>tot(a).fin]]:k==='fin'?[['Financeiro','var(--fin)',a=>tot(a).fin]]:k==='bem'?[['Bens e reservas','var(--bens)',a=>tot(a).bem]]:[[c.nome,GRUPO[c.tipo][1],a=>val(a,k)]];
   return{A,s:s.map(([n,cor,f])=>({n,cor,v:A.map(f)}))};
 }
 function grafico(){
@@ -307,10 +310,10 @@ function tMovs(){
   return h;
 }
 function tAjustes(){
-  const bl=(t,n)=>{const L=S.contas.filter(c=>c.tipo===t);return `<section><h2>${n}</h2><div class="list">${L.map(c=>`<button class="row" data-a="conta" data-id="${c.id}"><span class="name">${esc(c.nome)}</span><span class="muted small">${c.arq?'Arquivada':'Editar'}</span></button>`).join('')}<button class="row" data-a="conta" data-t="${t}"><span class="link" style="min-height:0">Adicionar</span></button></div></section>`};
+  const bl=t=>{const n=GRUPO[t][0],L=S.contas.filter(c=>c.tipo===t);return `<section><h2>${n}</h2><div class="list">${L.map(c=>`<button class="row" data-a="conta" data-id="${c.id}"><span class="name">${esc(c.nome)}</span><span class="muted small">${c.arq?'Arquivada':'Editar'}</span></button>`).join('')}<button class="row" data-a="conta" data-t="${t}"><span class="link" style="min-height:0">Adicionar</span></button></div>${t==='terc'?'<p class="muted small" style="margin:8px 4px 0">Para dinheiro que está na sua conta, mas não é seu. Você acompanha, e ele não soma em nada.</p>':''}</section>`};
   return `<div class="top"><h1>Ajustes</h1></div>
   <div class="list"><button class="row" data-a="meta"><span>Meta de patrimônio</span><span class="n muted">${S.meta?brl(S.meta):'Definir'}</span></button></div>
-  ${bl('fin','Financeiro')}${bl('bem','Bens e reservas')}
+  ${bl('fin')}${bl('bem')}${bl('terc')}
   <section><h2>Seus dados</h2><div class="list">
    <button class="row" data-a="backup"><span>Fazer backup<br><span class="small muted">${S.backup?'Último em '+new Date(S.backup).toLocaleDateString('pt-BR'):'Nenhum backup ainda'}</span></span></button>
    <button class="row" data-a="xlsx">Exportar para Excel</button>
@@ -331,6 +334,7 @@ const pontos=i=>[...(i.data&&i.compra?[[i.data,i.compra]]:[]),...i.hist].sort((a
 function estimado(i){ // valor bruto hoje, do último ponto conhecido até o previsto no vencimento
   const P=pontos(i),u=P.at(-1),h=hoje();if(!u||i.baixa||!i.venc||!i.bruto||u[1]<=0||h<=u[0]||h>=i.venc||u[0]>=i.venc)return null;
   return Math.round(u[1]*Math.pow(i.bruto/u[1],dias(u[0],h)/dias(u[0],i.venc)))}
+const atual=i=>estimado(i)??i.hist.at(-1)?.[1]??null, valorHoje=i=>atual(i)??i.compra;
 const prazo=d=>{const n=dias(hoje(),d),q=Math.abs(n),t=q<60?`${q} ${q===1?'dia':'dias'}`:q<730?`${Math.round(q/30.44)} meses`:`${new Intl.NumberFormat('pt-BR',{maximumFractionDigits:1}).format(q/365.25)} anos`;return n===0?'hoje':n>0?'em '+t:'há '+t};
 const banco=i=>S.contas.find(c=>c.id===i.conta)?.nome||'';
 function linhaInv(i){const g=final(i)-i.compra,mb=new Set(S.inv.map(x=>x.conta||'')).size>1&&banco(i);
@@ -338,18 +342,19 @@ function linhaInv(i){const g=final(i)-i.compra,mb=new Set(S.inv.map(x=>x.conta||
 function tCart(){
   const cab=`<div class="top"><h1>Carteira</h1>${olho()}</div>`,add=`<button class="btn" data-a="novoinv">Cadastrar investimento</button>`;
   if(!S.inv.length)return cab+`<p class="muted" style="margin-bottom:18px">Acompanhe cada investimento: quanto aplicou, quando vence e quanto vai receber.</p>${add}<button class="btn sec" data-a="importar">Importar da planilha</button>`;
-  const at=S.inv.filter(i=>!i.baixa),ve=at.filter(venceu),vi=at.filter(i=>!venceu(i)),re=S.inv.filter(i=>i.baixa).sort((a,b)=>a.baixa.data<b.baixa.data?1:-1);
+  const te=S.inv.filter(i=>i.terc),meus=S.inv.filter(i=>!i.terc),at=meus.filter(i=>!i.baixa),ve=at.filter(venceu),vi=at.filter(i=>!venceu(i)),re=meus.filter(i=>i.baixa).sort((a,b)=>a.baixa.data<b.baixa.data?1:-1);
   const sm=(L,f)=>L.reduce((s,i)=>s+f(i),0),porV=(a,b)=>(a.venc||'9')<(b.venc||'9')?-1:1;
   const ap=sm(vi,i=>i.compra),lq=sm(vi,final);
   vi.sort(ORD==='valor'?(a,b)=>final(b)-final(a):ORD==='rent'?(a,b)=>(pct(final(b),b.compra)??-1e9)-(pct(final(a),a.compra)??-1e9):porV);
   let h=cab;
   h+=`<div class="list">${[['Aplicado',ap],['Líquido no vencimento',lq]].map(([t,v])=>`<div class="row"><span>${t}</span><span class="r n">${brl(v)}</span></div>`).join('')}${varLinha('Rendimento previsto',lq-ap,pct(lq,ap))}</div>
-   <p class="muted small" style="margin:8px 4px 16px">${vi.length} ${vi.length===1?'investimento ativo':'investimentos ativos'}${ve.length?', sem contar os vencidos':''}.</p>${add}`;
+   <p class="muted small" style="margin:8px 4px 16px">${vi.length} ${vi.length===1?'investimento ativo':'investimentos ativos'}${ve.length?', sem contar os vencidos':''}${te.length?'. O que é de outra pessoa fica separado no fim':''}.</p>${add}${S.inv.some(i=>!i.baixa&&i.venc>hoje())?`<button class="btn sec" data-a="ics">Criar lembretes no calendário</button>`:''}`;
   if(ve.length)h+=`<section><h2>Vencidos</h2><p class="muted small" style="margin-bottom:10px">Já passaram do vencimento. Dê baixa para tirar da lista de ativos sem perder o resultado.</p><div class="list">${ve.sort(porV).map(linhaInv).join('')}</div><button class="btn sec" data-a="baixas" style="margin-top:10px">Dar baixa ${ve.length===1?'no vencido':`nos ${ve.length} vencidos`}</button></section>`;
   if(vi.length)h+=`<section><h2>Ativos</h2>${vi.length>1?`<div class="selw" style="margin-bottom:10px"><select id="ordem" aria-label="Ordenar">${[['venc','Vencimento mais próximo'],['rent','Maior rendimento'],['valor','Maior valor']].map(([v,t])=>`<option value="${v}" ${ORD===v?'selected':''}>${t}</option>`).join('')}</select></div>`:''}<div class="list">${vi.map(linhaInv).join('')}</div><p class="muted small" style="margin:8px 4px 0">Valor líquido no vencimento e rendimento total sobre o aplicado.</p></section>`;
   if(re.length){const g=sm(re,i=>i.baixa.valor-i.compra);h+=`<section><h2 style="display:flex;justify-content:space-between"><span>Resgatados</span><span class="n ${cls(g)}">${dif(g)}</span></h2><div class="list">${re.map(linhaInv).join('')}</div></section>`}
+  if(te.length){const g=te.filter(i=>!i.baixa),ap=sm(g,i=>i.compra),lq=sm(g,final);h+=`<section><h2>De outra pessoa</h2><p class="muted small" style="margin-bottom:10px">Está na sua conta, mas não é seu. Não entra nos totais acima nem no seu patrimônio.</p><div class="list">${te.sort((a,b)=>!!a.baixa-!!b.baixa||porV(a,b)).map(linhaInv).join('')}${g.length>1?`<div class="row"><span>Aplicado</span><span class="r n">${brl(ap)}</span></div>${varLinha('Rendimento previsto',lq-ap,pct(lq,ap))}`:''}</div></section>`}
   return h}
-async function baixarVencidos(){const L=S.inv.filter(venceu),t=L.reduce((s,i)=>s+final(i),0);
+async function baixarVencidos(){const L=S.inv.filter(i=>!i.terc&&venceu(i)),t=L.reduce((s,i)=>s+final(i),0);
   if(!await perguntar('Dar baixa nos vencidos?',`${L.length} ${L.length===1?'investimento passa':'investimentos passam'} para Resgatados, com a data do vencimento e o líquido previsto, ${brl(t)} no total. Você pode corrigir cada um depois.`,'Dar baixa'))return;
   L.forEach(i=>i.baixa={data:i.venc,valor:final(i)});salvar();render();toast('Baixa registrada')}
 
@@ -374,7 +379,7 @@ function verInv(id){
   const e=estimado(i),u=i.hist.at(-1),t=irTabela(i),fim=i.baixa?i.baixa.data:i.venc,d=i.data&&fim?dias(i.data,fim):0,aa=d>=30&&i.compra>0&&final(i)>0?(Math.pow(final(i)/i.compra,365/d)-1)*100:null;
   const dv=t&&!i.baixa&&Math.abs(t.v-i.ir)>Math.max(500,t.v*.05);
   const D=abrir(`<div class="dh"><button class="link" data-x style="font-weight:500">Fechar</button><h2 tabindex="-1" autofocus>Investimento</h2><button class="link" data-ed>Editar</button></div><div class="db">
-   <h2 style="font-size:24px">${esc(i.nome)}</h2><p class="muted" style="margin-bottom:12px">${[banco(i),i.baixa?'resgatado em '+dBR(i.baixa.data):i.venc?`${venceu(i)?'venceu':'vence'} ${prazo(i.venc)}`:''].filter(Boolean).map(esc).join(', ')}</p>
+   <h2 style="font-size:24px">${esc(i.nome)}</h2><p class="muted" style="margin-bottom:12px">${[banco(i),i.terc?'de outra pessoa':'',i.baixa?'resgatado em '+dBR(i.baixa.data):i.venc?`${venceu(i)?'venceu':'vence'} ${prazo(i.venc)}`:''].filter(Boolean).map(esc).join(', ')}</p>
    <div class="list" style="padding:10px 14px 14px">${curvaInv(i)}</div>
    ${dv?`<p class="note" style="margin-top:14px">O IR informado é ${brl(i.ir)}. Pela tabela regressiva seria ${brl(t.v)} (${F2.format(t.al).replace(/,?0+$/,'')}% sobre o rendimento, ${t.d} dias). <button data-irt>Usar ${brl(t.v)}</button></p>`:''}
    <div class="list" style="margin-top:16px">${ln('Aplicado',brl(i.compra))}${i.data?ln('Compra',dBR(i.data)):''}${i.baixa?ln('Resgate',dBR(i.baixa.data))+ln('Recebido',brl(i.baixa.valor))+rend('Resultado',i.baixa.valor):
@@ -395,11 +400,12 @@ function formInv(i){
   const d=abrir(cab(i?'Editar investimento':'Novo investimento')+`<div class="db stack"><label class="f">Nome<input id="in" maxlength="60" autocomplete="off" placeholder="CDB Pré - Banco" value="${esc(i?.nome||'')}"></label>
    ${F.length?`<label class="f">Onde está<span class="selw" style="display:block"><select id="ic"><option value="">Não informar</option>${F.map(c=>`<option value="${c.id}" ${c.id===ct?'selected':''}>${esc(c.nome)}</option>`).join('')}</select></span></label>`:''}
    ${inp('id="iv"',i?campo(i.compra):'','Valor aplicado')}
+   <label class="row" style="background:var(--card);border-radius:12px;border:0"><span>Este dinheiro não é meu<br><span class="small muted">Fica fora dos seus totais</span></span><input type="checkbox" id="itc" ${i?.terc?'checked':''} style="width:26px;height:26px;min-height:0;flex:none;appearance:auto;-webkit-appearance:auto"></label>
    <div class="two"><label class="f">Compra (opcional)<input type="date" id="id" value="${i?.data||''}"></label><label class="f">Vencimento<input type="date" id="ie" value="${i?.venc||''}"></label></div>
    <div class="two">${inp('id="ib"',i?campo(i.bruto):'','Bruto previsto')}${inp('id="ir"',i?campo(i.ir):'','IR previsto')}</div>
    <button class="link" id="it" hidden></button><p class="n" id="il" style="font-weight:650"></p></div>`);
   dinheiro(d);
-  const ler=()=>({nome:$('#in',d).value.trim(),conta:$('#ic',d)?.value||'',compra:lerNum($('#iv',d).value),data:$('#id',d).value,venc:$('#ie',d).value,bruto:lerNum($('#ib',d).value),ir:lerNum($('#ir',d).value)});
+  const ler=()=>({nome:$('#in',d).value.trim(),conta:$('#ic',d)?.value||'',compra:lerNum($('#iv',d).value),data:$('#id',d).value,venc:$('#ie',d).value,bruto:lerNum($('#ib',d).value),ir:lerNum($('#ir',d).value),terc:$('#itc',d).checked});
   const up=()=>{const x=ler(),b=$('#it',d),t=x.compra&&x.bruto?irTabela(x):null;b.hidden=!t||t.v===x.ir;if(t)b.textContent=`Usar IR da tabela: ${brl(t.v)} (${F2.format(t.al).replace(/,?0+$/,'')}%)`;
     const l=(x.bruto||0)-(x.ir||0);$('#il',d).textContent=x.bruto?`Líquido previsto ${brl(l)}${x.compra?' '+fp(pct(l,x.compra)):''}`:''};up();d.addEventListener('input',up);d.addEventListener('change',up);
   $('#it',d).onclick=()=>{$('#ir',d).value=campo(irTabela(ler()).v);up()};
@@ -409,18 +415,46 @@ function formInv(i){
     i?Object.assign(i,x):S.inv.push({id:uid(),...x,hist:[],baixa:null});if(!salvar())return;d.close();render();toast('Investimento salvo')}}
 function lerInvest(folhas){
   for(const{nome:aba,g}of folhas)for(let r=0;r<Math.min(g.length,40);r++){
-    const H=Array.from(g[r]||[],norm),ach=f=>H.findIndex(f),k={compra:ach(t=>t.startsWith('VALOR COMPRA')||t.startsWith('VALOR APLICADO')),data:ach(t=>t.startsWith('DATA COMPRA')),venc:ach(t=>t.includes('VENCIMENTO')),bruto:ach(t=>t.startsWith('BRUTO')),ir:ach(t=>t==='IR'),nome:ach(t=>t.startsWith('INVESTIMENTO')),inst:ach(t=>t==='INSTITUICAO'),bd:ach(t=>t==='RESGATADO EM'),bv:ach(t=>t==='VALOR RESGATADO')};
+    const H=Array.from(g[r]||[],norm),ach=f=>H.findIndex(f),k={compra:ach(t=>t.startsWith('VALOR COMPRA')||t.startsWith('VALOR APLICADO')),data:ach(t=>t.startsWith('DATA COMPRA')),venc:ach(t=>t.includes('VENCIMENTO')),bruto:ach(t=>t.startsWith('BRUTO')),ir:ach(t=>t==='IR'),nome:ach(t=>t.startsWith('INVESTIMENTO')),inst:ach(t=>t==='INSTITUICAO'),bd:ach(t=>t==='RESGATADO EM'),bv:ach(t=>t==='VALOR RESGATADO'),tc:ach(t=>t==='DE OUTRA PESSOA')};
     if(k.compra<0||k.venc<0||k.nome<0)continue;
     const R=g.slice(r+1),tx=R.flatMap(l=>[l?.[k.data],l?.[k.venc]]).map(x=>/^\s*(\d{1,2})\/(\d{1,2})\/\d{4}/.exec(typeof x==='string'?x:'')).filter(Boolean),mdy=tx.some(m=>+m[2]>12)&&!tx.some(m=>+m[1]>12);
     const data=x=>{if(typeof x==='number')return x>20000&&x<80000?deSerial(x):'';const m=/^\s*(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(String(x??''));if(!m)return'';const[a,b]=mdy?[+m[1],+m[2]]:[+m[2],+m[1]];return a>=1&&a<=12&&b>=1&&b<=31?iso(+m[3],a,b):''};
     const din=x=>typeof x==='number'?Math.round(x*100):lerNum(x),L=[];let fora=0;
     for(const l of R){const nome=String(l?.[k.nome]??'').trim();if(!nome||/^(TOTAL|SOMA)/.test(norm(nome)))continue;
       const c=din(l[k.compra]),b=k.bruto<0?0:din(l[k.bruto]),ir=k.ir<0?0:din(l[k.ir]);if(!c||c<0||b==null||ir==null){fora++;continue}
-      const bd=k.bd<0?'':data(l[k.bd]);L.push({id:uid(),nome:nome.slice(0,60),inst:k.inst<0?H[k.nome].replace(/^INVESTIMENTOS?\s*/,''):String(l[k.inst]??''),compra:c,data:k.data<0?'':data(l[k.data]),venc:data(l[k.venc]),bruto:b,ir,hist:[],baixa:bd?{data:bd,valor:din(l[k.bv])||0}:null})}
+      const bd=k.bd<0?'':data(l[k.bd]);L.push({id:uid(),nome:nome.slice(0,60),inst:k.inst<0?H[k.nome].replace(/^INVESTIMENTOS?\s*/,''):String(l[k.inst]??''),compra:c,data:k.data<0?'':data(l[k.data]),venc:data(l[k.venc]),bruto:b,ir,hist:[],terc:k.tc>=0&&norm(l[k.tc])==='SIM',baixa:bd?{data:bd,valor:din(l[k.bv])||0}:null})}
     if(L.length)return{aba,L,fora}}
   return null}
 const chaveInv=i=>[norm(i.nome),i.compra,i.venc].join('|');
 function novosInv(L){const n={};S.inv.forEach(i=>{const k=chaveInv(i);n[k]=(n[k]||0)+1});return L.filter(i=>{const k=chaveInv(i);if(n[k]>0){n[k]--;return false}return true})}
+
+/* ========== Próximos vencimentos e caminho até a meta ========== */
+const maisDias=n=>{const d=new Date();d.setDate(d.getDate()+n);return iso(d.getFullYear(),d.getMonth()+1,d.getDate())};
+function blocoVenc(){
+  const A=S.inv.filter(i=>!i.baixa&&!i.terc&&i.venc),ve=A.filter(venceu).length,F=A.filter(i=>!venceu(i)).sort((a,b)=>a.venc<b.venc?-1:1);if(!A.length)return'';
+  const ate=n=>F.filter(i=>i.venc<=maisDias(n)).reduce((s,i)=>s+final(i),0),L=F.filter(i=>i.venc<=maisDias(90));
+  return `<section><h2>Próximos vencimentos</h2><div class="list">${ve?`<button class="row" data-a="cart"><span>${ve} ${ve===1?'vencido espera':'vencidos esperam'} baixa</span><span class="link" style="min-height:0">Ver</span></button>`:''}
+   ${L.length?`<div class="row" style="text-align:center">${[30,60,90].map(n=>`<span style="flex:1"><span class="small muted">${n} dias</span><br><b class="n" style="font-size:15px">${brl(ate(n))}</b></span>`).join('')}</div>`:''}${(L.length?L.slice(0,5):F.slice(0,1)).map(linhaInv).join('')}</div>
+   <p class="muted small" style="margin:8px 4px 0">${L.length?'Valor líquido previsto, somado desde hoje até cada prazo.':F.length?'Nada vence nos próximos 90 dias. Este é o próximo.':'Nenhum investimento ativo com vencimento.'}</p></section>`}
+let META_M=24;
+function ritmo(){ // crescimento médio mensal do patrimônio nos últimos 12 meses de análises
+  const u=S.analises.at(-1);if(!u)return null;const d=new Date(u.data+'T12:00');d.setFullYear(d.getFullYear()-1);const l=iso(d.getFullYear(),d.getMonth()+1,d.getDate()),p=S.analises.find(a=>a.data>=l),n=dias(p.data,u.data);
+  return n<60?null:{v:(tot(u).pat-tot(p).pat)/(n/30.4375),de:p.data,ate:u.data}}
+function contaMeta(t){const falta=S.meta-t.pat,q=falta/META_M,r=ritmo();return `<div class="row"><span>Acumular por mês</span><span class="r n">${brl(Math.ceil(q/100)*100)}</span></div>${r&&r.v>0?`<div class="row"><span>${q>r.v?'A mais que hoje':'Folga em relação a hoje'}</span><span class="r n ${q>r.v?'down':'up'}">${brl(Math.round(Math.abs(q-r.v)/100)*100)}</span></div>`:''}`}
+function blocoMeta(t){
+  const falta=S.meta-t.pat;if(!S.meta||falta<=0)return'';const r=ritmo();let x;
+  if(!r)x='A previsão aparece quando houver pelo menos dois meses entre as análises.';
+  else if(r.v<=0)x=`Desde ${dBR(r.de)}, seu patrimônio não cresceu, então não há previsão.`;
+  else{const m=falta/r.v,d=new Date(S.analises.at(-1).data+'T12:00');d.setDate(1);d.setMonth(d.getMonth()+Math.ceil(m));
+    x=m>600?'No ritmo atual, a meta levaria mais de 50 anos.':`No ritmo de ${brl(Math.round(r.v/100)*100)} por mês, você chega em <b>${d.toLocaleDateString('pt-BR',{month:'long',year:'numeric'})}</b>.`}
+  return `<section><h2>Caminho até a meta</h2><div class="list"><div class="row"><span>${x}</span></div><label class="row"><span style="flex:none">Quero chegar em</span><span class="selw" style="flex:1;max-width:170px"><select id="metam">${[[12,'1 ano'],[18,'1 ano e meio'],[24,'2 anos'],[36,'3 anos'],[60,'5 anos']].map(([v,n])=>`<option value="${v}" ${v===META_M?'selected':''}>${n}</option>`).join('')}</select></span></label><div id="metar">${contaMeta(t)}</div></div>
+   <p class="muted small" style="margin:8px 4px 0">${r&&r.v>0?`Média de ${dBR(r.de)} a ${dBR(r.ate)}, somando aportes, rendimento e bens. `:''}É uma conta simples, sem garantia de que o ritmo continue.</p></section>`}
+async function lembretes(){
+  const L=S.inv.filter(i=>!i.baixa&&i.venc>hoje());if(!L.length)return toast('Nenhum vencimento futuro');
+  const c=d=>d.replace(/-/g,''),tx=s=>s.replace(/[\r\n]+/g,' ').replace(/([\\;,])/g,'\\$1'),prox=d=>{const x=new Date(d+'T12:00Z');x.setUTCDate(x.getUTCDate()+1);return x.toISOString().slice(0,10)},ag=new Date().toISOString().replace(/[-:]|\.\d+/g,'');
+  const dobra=l=>{const b=new TextEncoder,o=[];let a='';for(const k of l){if(b.encode(a+k).length>73){o.push(a);a=' '}a+=k}o.push(a);return o.join('\r\n')};
+  const t=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Patrimonio//PT-BR','CALSCALE:GREGORIAN','METHOD:PUBLISH',...L.flatMap(i=>['BEGIN:VEVENT',`UID:${i.id}@patrimonio`,`DTSTAMP:${ag}`,`DTSTART;VALUE=DATE:${c(i.venc)}`,`DTEND;VALUE=DATE:${c(prox(i.venc))}`,`SUMMARY:${tx('Vence: '+i.nome+(i.terc?' (de outra pessoa)':''))}`,'TRANSP:TRANSPARENT','BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Vencimento de investimento','TRIGGER:-PT15H','END:VALARM','END:VEVENT']),'END:VCALENDAR'].map(dobra).join('\r\n')+'\r\n';
+  if(await entregar(new Blob([t],{type:'text/calendar'}),'vencimentos.ics'))toast(`${L.length} ${L.length===1?'lembrete criado':'lembretes criados'}`)}
 
 /* ========== Diálogos ========== */
 let tt;function toast(t){const e=$('#toast');e.textContent=t;try{e.hidePopover();e.showPopover()}catch(_){}e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>{e.classList.remove('on');try{e.hidePopover()}catch(_){}},3200)}
@@ -432,27 +466,34 @@ function dinheiro(d){$$('input.money',d).forEach(i=>{i.addEventListener('focus',
 const inp=(attr,v,rot)=>`<label class="f">${rot}<input class="money n" inputmode="decimal" autocomplete="off" placeholder="0" value="${v}" ${attr}></label>`;
 
 /* ----- análise ----- */
+// soma da carteira para sugerir o valor investido da conta
+function sugestao(c){
+  if(c.tipo==='bem'||(c.tipo==='terc'&&S.contas.filter(x=>x.tipo==='terc'&&!x.arq).length>1))return'';
+  const L=S.inv.filter(i=>!i.baixa&&!venceu(i)&&(c.tipo==='terc'?i.terc:!i.terc&&i.conta===c.id));if(!L.length)return'';
+  const v=L.reduce((s,i)=>s+valorHoje(i),0),n=L.filter(i=>!atual(i)).length,u=S.analises.at(-1)?.vals[c.id]?.[0]||0;
+  return `<p class="small muted" style="margin-top:8px">${L.length} ${L.length===1?'investimento':'investimentos'} na Carteira${n?`, ${n} pelo valor aplicado`:''}. <button type="button" class="link" data-sug="${v}" style="min-height:36px">Usar ${brl(v)}</button>${u&&v<u*.9?'<br>É menos que na última análise. Confira se a Carteira está completa.':''}</p>`}
 function formAnalise(R){
   if(!S.contas.some(c=>!c.arq)){formConta(null,'fin');toast('Cadastre uma conta primeiro');return}
   const ed=R.id&&S.analises.find(a=>a.id===R.id);
-  const C=S.contas.filter(c=>!c.arq||(ed&&ed.vals[c.id])), cs=[...C.filter(c=>c.tipo==='fin'),...C.filter(c=>c.tipo==='bem')];
+  const C=S.contas.filter(c=>!c.arq||(ed&&ed.vals[c.id])), cs=['fin','bem','terc'].flatMap(t=>C.filter(c=>c.tipo===t));
   const base=()=>S.analises.filter(a=>a.data<R.data&&a.id!==R.id).at(-1);
-  const bl=t=>{const L=cs.filter(c=>c.tipo===t);return L.length?`<h2 style="margin:22px auto 10px">${t==='fin'?'Financeiro':'Bens e reservas'}</h2>`+L.map(c=>{const v=R.vals[c.id]||['',''];
-    return `<div class="acc" data-c="${c.id}"><div class="h"><b>${esc(c.nome)}</b><span class="small n" data-d></span></div>${t==='fin'?`<div class="two">${inp('data-i="0"',esc(v[0]),'Investido')}${inp('data-i="1"',esc(v[1]),'Conta corrente')}</div>`:inp('data-i="0"',esc(v[0]),'Valor')}</div>`}).join(''):''};
+  const bl=t=>{const L=cs.filter(c=>c.tipo===t);return L.length?`<h2 style="margin:22px auto 10px">${GRUPO[t][0]}</h2>${t==='terc'?'<p class="muted small" style="margin-bottom:10px">Não soma no patrimônio abaixo.</p>':''}`+L.map(c=>{const v=R.vals[c.id]||['',''];
+    return `<div class="acc" data-c="${c.id}"><div class="h"><b>${esc(c.nome)}</b><span class="small n" data-d></span></div>${t==='fin'?`<div class="two">${inp('data-i="0"',esc(v[0]),'Investido')}${inp('data-i="1"',esc(v[1]),'Conta corrente')}</div>`:inp('data-i="0"',esc(v[0]),'Valor')}${sugestao(c)}</div>`}).join(''):''};
   const d=abrir(cab(ed?'Corrigir análise':'Nova análise')+`<div class="db"><label class="f">Data da análise<input type="date" id="dt" value="${R.data}" max="2100-12-31"></label>
    ${ed?'':'<p class="muted small" style="margin-top:10px">Os campos vêm com os valores da última análise. Altere só o que mudou.</p>'}
-   ${bl('fin')}${bl('bem')}
+   ${bl('fin')}${bl('bem')}${bl('terc')}
    ${ed?`<button class="btn sec danger" data-del style="margin-top:20px">Apagar esta análise</button>`:`<h2 style="margin:22px auto 4px">Entrou ou saiu dinheiro?</h2><p class="muted small" style="margin-bottom:10px">Opcional. Serve para separar o rendimento do que você depositou ou gastou<span id="desde"></span>.</p><div class="acc two">${inp('id="ap"',esc(R.ap||''),'Aportes')}${inp('id="re"',esc(R.re||''),'Retiradas')}</div>`}
    </div><div class="df"><div><span class="muted small">Patrimônio<br><b class="n" style="font-size:20px;color:var(--ink)" id="tp"></b></span><span class="r small n" style="text-align:right" id="td"></span></div></div>`);
   dinheiro(d);let mexeu=!!R.mexeu;
   const ler=()=>{R.data=$('#dt',d).value;$$('[data-c]',d).forEach(r=>{const i=$$('input',r);R.vals[r.dataset.c]=[i[0].value,i[1]?i[1].value:'']});if(!ed){R.ap=$('#ap',d).value;R.re=$('#re',d).value}};
   const conta=()=>{const b=base();let fin=0,bem=0;
-    for(const c of cs){const v=R.vals[c.id],n=(lerNum(v[0])||0)+(lerNum(v[1])||0);c.tipo==='fin'?fin+=n:bem+=n;const e=$(`[data-c="${c.id}"] [data-d]`,d);const df=b?n-val(b,c.id):0;e.className='small n '+cls(df);e.textContent=b&&df?dif(df):''}
+    for(const c of cs){const v=R.vals[c.id],n=(lerNum(v[0])||0)+(lerNum(v[1])||0);if(c.tipo==='fin')fin+=n;else if(c.tipo==='bem')bem+=n;const e=$(`[data-c="${c.id}"] [data-d]`,d);const df=b?n-val(b,c.id):0;e.className='small n '+cls(df);e.textContent=b&&df?dif(df):''}
     $('#tp',d).textContent=brl(fin+bem);const u=b&&tot(b);
     $('#td',d).innerHTML=u?`<span class="muted">desde ${dBR(b.data)}</span><br><span class="${cls(fin+bem-u.pat)}">${dif(fin+bem-u.pat)} ${fp(pct(fin+bem,u.pat))}</span>`:'';
     const ds=$('#desde',d);if(ds)ds.textContent=b?' desde '+dBR(b.data):''};
   ler();conta();
   d.addEventListener('input',()=>{ler();conta();mexeu=R.mexeu=true;if(!ed)try{localStorage.setItem(DRAFT,JSON.stringify(R))}catch(e){}});
+  $$('[data-sug]',d).forEach(b=>b.onclick=()=>{const i=$('input',b.closest('[data-c]'));i.value=campo(+b.dataset.sug);i.dispatchEvent(new Event('input',{bubbles:true}));toast('Valor da carteira aplicado')});
   const sair=async()=>{if(mexeu&&!await perguntar('Descartar alterações?',ed?'A análise volta a ficar como estava.':'Os valores digitados serão perdidos.','Descartar',true,'Continuar editando'))return;if(!ed)localStorage.removeItem(DRAFT);d.close();render()};
   $('[data-x]',d).onclick=sair;d.addEventListener('cancel',e=>{if(e.target===d){e.preventDefault();sair()}});
   $('[data-ok]',d).onclick=()=>{ler();
@@ -487,18 +528,34 @@ function formMov(id,data){
 function formConta(id,t){
   const c=S.contas.find(x=>x.id===id);let tipo=c?.tipo||t||'fin';const usada=c&&S.analises.some(a=>val(a,c.id));
   const d=abrir(cab(c?'Editar conta':'Nova conta')+`<div class="db stack"><label class="f">Nome<input id="nm" maxlength="40" autocomplete="off" value="${esc(c?.nome||'')}"></label>
-   <div class="seg"><button data-t="fin">Financeiro</button><button data-t="bem">Bem ou reserva</button></div><p class="muted small" id="ex"></p>
+   <div class="seg"><button data-t="fin">Financeiro</button><button data-t="bem">Bem ou reserva</button><button data-t="terc">De outra pessoa</button></div><p class="muted small" id="ex"></p>
    ${c?`<div class="two"><button class="btn sec" data-mv="-1" style="margin:0">Subir</button><button class="btn sec" data-mv="1" style="margin:0">Descer</button></div>
+   ${c.tipo==='terc'&&S.analises.length&&S.contas.some(x=>x.tipo==='fin')?'<button class="btn sec" data-sep>Separar do histórico</button><p class="muted small">Use se este dinheiro já estava somado em um banco seu nas análises antigas.</p>':''}
    <button class="btn sec" data-arq>${c.arq?'Reativar conta':'Arquivar conta'}</button><p class="muted small">Conta arquivada não aparece em novas análises, mas o histórico continua.</p>${usada?'':'<button class="btn sec danger" data-del>Apagar conta</button>'}`:''}</div>`);
-  const pin=()=>{$$('[data-t]',d).forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===tipo));$('#ex',d).textContent=tipo==='fin'?'Bancos e corretoras. Entra no resultado financeiro e no patrimônio.':'FGTS, previdência, veículos e imóveis. Entra só no patrimônio.'};pin();
+  const pin=()=>{$$('[data-t]',d).forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===tipo));$('#ex',d).textContent={fin:'Bancos e corretoras. Entra no resultado financeiro e no patrimônio.',bem:'FGTS, previdência, veículos e imóveis. Entra só no patrimônio.',terc:'Dinheiro que está com você, mas não é seu. Não entra em nenhum total.'}[tipo]};pin();
   $$('[data-t]',d).forEach(b=>b.onclick=()=>{tipo=b.dataset.t;pin()});$('[data-x]',d).onclick=()=>d.close();
-  $('[data-ok]',d).onclick=()=>{const n=$('#nm',d).value.trim();if(!n)return toast('Digite o nome da conta');if(S.contas.some(x=>x!==c&&norm(x.nome)===norm(n)))return toast('Já existe uma conta com esse nome');
-    if(c){c.nome=n;if(c.tipo==='fin'&&tipo==='bem')for(const a of S.analises)if(a.vals[c.id])a.vals[c.id]=[val(a,c.id),0];c.tipo=tipo}else S.contas.push({id:uid(),nome:n,tipo,arq:false});if(!salvar())return;d.close();render();toast('Conta salva')};
+  $('[data-ok]',d).onclick=async()=>{const n=$('#nm',d).value.trim();if(!n)return toast('Digite o nome da conta');if(S.contas.some(x=>x!==c&&norm(x.nome)===norm(n)))return toast('Já existe uma conta com esse nome');
+    if(c){c.nome=n;if(c.tipo==='fin'&&tipo!=='fin')for(const a of S.analises)if(a.vals[c.id])a.vals[c.id]=[val(a,c.id),0];c.tipo=tipo}else S.contas.push({id:uid(),nome:n,tipo,arq:false});const nova=!c&&tipo==='terc'&&S.analises.length?S.contas.at(-1):null;if(!salvar())return;d.close();render();toast('Conta salva');
+    if(nova&&await perguntar('Esse dinheiro já estava somado?',`Se ${nova.nome} estava dentro de um banco seu nas análises antigas, separe agora para corrigir seu patrimônio.`,'Separar do histórico',false,'Não estava'))separar(nova)};
   if(!c)return;
   $$('[data-mv]',d).forEach(b=>b.onclick=()=>{const L=S.contas.filter(x=>x.tipo===c.tipo),o=L[L.indexOf(c)+ +b.dataset.mv];if(!o)return toast('Já está na ponta da lista');const i=S.contas.indexOf(c),j=S.contas.indexOf(o);[S.contas[i],S.contas[j]]=[o,c];salvar();render();toast(b.dataset.mv==='1'?'Conta desceu':'Conta subiu')});
+  const sp=$('[data-sep]',d);if(sp)sp.onclick=()=>{d.close();separar(c)};
   $('[data-arq]',d).onclick=async()=>{const u=S.analises.at(-1),v=u?val(u,c.id):0;if(!c.arq&&v&&!await perguntar('Arquivar com saldo?',`${c.nome} tem ${brl(v)} na última análise. Esse valor deixa de entrar nas próximas.`,'Arquivar'))return;c.arq=!c.arq;salvar();d.close();render()};
   const del=$('[data-del]',d);if(del)del.onclick=async()=>{if(await perguntar('Apagar a conta?','Ela não tem valores no histórico.','Apagar',true)){S.contas=S.contas.filter(x=>x!==c);S.analises.forEach(a=>delete a.vals[c.id]);if(H.serie===c.id)H.serie='geral';salvar();d.close();render()}};
 }
+function separar(c){ // tira do banco e passa para a conta de outra pessoa, análise por análise
+  const F=S.contas.filter(x=>x.tipo==='fin'),A=[...S.analises].reverse(),ini=S.inv.find(i=>i.terc)?.conta;
+  const d=abrir(cab('Separar do histórico')+`<div class="db stack"><p class="muted small">Digite quanto do saldo era de ${esc(c.nome)} em cada data. O valor sai do banco escolhido e passa para esta conta. Deixe vazio onde não havia.</p>
+   <label class="f">Estava somado em<span class="selw" style="display:block"><select id="sf">${F.map(x=>`<option value="${x.id}" ${x.id===ini?'selected':''}>${esc(x.nome)}</option>`).join('')}</select></span></label>
+   <div class="list">${A.map(a=>`<label class="row"><span>${dBR(a.data)}<br><span class="small muted n" data-sal="${a.id}"></span></span><input class="money" inputmode="decimal" autocomplete="off" placeholder="0" style="width:150px;flex:none" aria-label="Valor em ${dBR(a.data)}" data-an="${a.id}" value="${campo(val(a,c.id))}"></label>`).join('')}</div></div>`);
+  dinheiro(d);const f=()=>$('#sf',d).value,pin=()=>A.forEach(a=>{$(`[data-sal="${a.id}"]`,d).textContent='Investido '+brl(a.vals[f()]?.[0]||0)});pin();$('#sf',d).onchange=pin;
+  $('[data-x]',d).onclick=()=>d.close();
+  $('[data-ok]',d).onclick=async()=>{const M=[];
+    for(const a of A){const i=$(`[data-an="${a.id}"]`,d),v=lerNum(i.value),dv=v-val(a,c.id);if(v==null||v<0||dv>(a.vals[f()]?.[0]||0)){i.classList.add('bad');i.focus();return toast(v==null||v<0?'Confira o valor destacado':'O valor é maior que o investido nesse banco')}if(dv)M.push([a,v,dv])}
+    if(!M.length)return d.close();const nm=F.find(x=>x.id===f()).nome;
+    if(!await perguntar('Separar do histórico?',`${M.length} ${M.length===1?'análise muda':'análises mudam'}. O valor sai de ${nm} e deixa de contar no seu patrimônio.`,'Separar'))return;
+    for(const[a,v,dv]of M){const o=a.vals[f()]||[0,0];a.vals[f()]=[o[0]-dv,o[1]];a.vals[c.id]=[v,0]}
+    if(!salvar())return;d.close();render();toast('Histórico separado')}}
 function formMeta(){const d=abrir(cab('Meta')+`<div class="db stack">${inp('id="mt"',campo(S.meta),'Patrimônio que você quer atingir')}</div>`);dinheiro(d);$('[data-x]',d).onclick=()=>d.close();
   $('[data-ok]',d).onclick=()=>{const v=lerNum($('#mt',d).value);if(v==null||v<0)return toast('Confira o valor');S.meta=v;if(!salvar())return;d.close();render();toast('Meta salva')}}
 function instalar(){const d=abrir(`<h2>Instalar no iPhone</h2><ol class="steps"><li>Abra este endereço no Safari.</li><li>Toque em Compartilhar.</li><li>Escolha “Adicionar à Tela de Início”.</li><li>Abra o app pelo ícone novo e só então importe ou lance seus dados.</li></ol><button class="btn" data-no>Entendi</button>`,'box');$('[data-no]',d).onclick=()=>d.close()}
@@ -537,6 +594,7 @@ function gerarXlsx(){
   const rs=N+2,rp=N+3,R=[];let l=T(1,1,'BANCO',3);const mg=[];
   S.analises.forEach((a,i)=>{const c=2+i*3;l+=T(1,c,'VALOR INVESTIDO',3)+T(1,c+1,'CONTA CORRENTE',3)+T(1,c+2,'DATA ANÁLISE',3)});R.push([1,l]);
   cs.forEach((k,j)=>{const r=j+2;l=T(r,1,k.nome,4);S.analises.forEach((a,i)=>{const c=2+i*3,v=a.vals[k.id]||[0,0];l+=V(r,c,v[0]/100)+V(r,c+1,v[1]/100)+V(r,c+2,serial(a.data),2)});R.push([r,l])});
+  const tc=S.contas.filter(c=>c.tipo==='terc'),R4=[[1,R[0][1]],...tc.map((k,j)=>{const r=j+2;let q=T(r,1,k.nome,4);S.analises.forEach((a,i)=>{const c=2+i*3;q+=V(r,c,val(a,k.id)/100)+V(r,c+1,0)+V(r,c+2,serial(a.data),2)});return[r,q]})];
   const soma=(tit,r,n,q)=>{l=T(r,1,tit,4);S.analises.forEach((a,i)=>{const c=2+i*3;l+=n?Fm(r,c,`SUM(${colL(c)}2:${colL(c+1)}${n+1})`,tot(a)[q]/100,5):V(r,c,0,5);mg.push(`${colL(c)}${r}:${colL(c+2)}${r}`)});R.push([r,l])};
   soma('SOMA FINANC.',rs,nf,'fin');soma('PATRIMÔNIO',rp,N,'pat');
   l='';S.analises.forEach((a,i)=>{if(!i)return;const c=2+i*3,p=c-3,b=tot(S.analises[i-1]).pat;if(b)l+=Fm(rp+1,c+2,`${colL(c)}${rp}/${colL(p)}${rp}-1`,tot(a).pat/b-1,6)});R.push([rp+1,l]);
@@ -544,18 +602,19 @@ function gerarXlsx(){
   const ns='xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"',hd='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
   const folha=(cols,rows,m,pane)=>`${hd}<worksheet ${ns}><sheetViews><sheetView workbookViewId="0">${pane}</sheetView></sheetViews><cols>${cols}</cols><sheetData>${rows.map(([r,c])=>`<row r="${r}">${c}</row>`).join('')}</sheetData>${m.length?`<mergeCells count="${m.length}">${m.map(x=>`<mergeCell ref="${x}"/>`).join('')}</mergeCells>`:''}</worksheet>`;
   const R2=[[1,T(1,0,'DATA',3)+T(1,1,'TIPO',3)+T(1,2,'VALOR',3)+T(1,3,'DESCRIÇÃO',3)],...S.movs.map((m,i)=>[i+2,V(i+2,0,serial(m.data),2)+T(i+2,1,m.tipo==='aporte'?'Aporte':'Retirada')+V(i+2,2,m.valor/100)+T(i+2,3,m.nota||'')])];
-  const ci=['INVESTIMENTOS','VALOR COMPRA','DATA COMPRA','RESGATE (VENCIMENTO)','BRUTO EST.','IR','LÍQUIDO','INSTITUIÇÃO','RESGATADO EM','VALOR RESGATADO'];
-  const R3=[[1,ci.map((t,c)=>T(1,c,t,3)).join('')],...S.inv.map((v,j)=>{const r=j+2,dt=(c,x)=>x?V(r,c,serial(x),2):'';return[r,T(r,0,v.nome)+V(r,1,v.compra/100)+dt(2,v.data)+dt(3,v.venc)+V(r,4,v.bruto/100)+V(r,5,v.ir/100)+Fm(r,6,`E${r}-F${r}`,liq(v)/100,1)+(banco(v)?T(r,7,banco(v)):'')+(v.baixa?dt(8,v.baixa.data)+V(r,9,v.baixa.valor/100):'')]})];
+  const ci=['INVESTIMENTOS','VALOR COMPRA','DATA COMPRA','RESGATE (VENCIMENTO)','BRUTO EST.','IR','LÍQUIDO','INSTITUIÇÃO','RESGATADO EM','VALOR RESGATADO','DE OUTRA PESSOA'];
+  const R3=[[1,ci.map((t,c)=>T(1,c,t,3)).join('')],...S.inv.map((v,j)=>{const r=j+2,dt=(c,x)=>x?V(r,c,serial(x),2):'';return[r,T(r,0,v.nome)+V(r,1,v.compra/100)+dt(2,v.data)+dt(3,v.venc)+V(r,4,v.bruto/100)+V(r,5,v.ir/100)+Fm(r,6,`E${r}-F${r}`,liq(v)/100,1)+(banco(v)?T(r,7,banco(v)):'')+(v.baixa?dt(8,v.baixa.data)+V(r,9,v.baixa.valor/100):'')+(v.terc?T(r,10,'SIM'):'')]})];
   const cor='quot;R$&quot;\\ #,##0.00';
   return zip([
-   ['[Content_Types].xml',`${hd}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`],
+   ['[Content_Types].xml',`${hd}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>${tc.length?'<Override PartName="/xl/worksheets/sheet4.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>':''}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`],
    ['_rels/.rels',`${hd}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
-   ['xl/workbook.xml',`${hd}<workbook ${ns} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Acompanhamento" sheetId="1" r:id="rId1"/><sheet name="Aportes" sheetId="2" r:id="rId2"/><sheet name="Investimentos" sheetId="3" r:id="rId4"/></sheets><calcPr fullCalcOnLoad="1"/></workbook>`],
-   ['xl/_rels/workbook.xml.rels',`${hd}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/></Relationships>`],
+   ['xl/workbook.xml',`${hd}<workbook ${ns} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Acompanhamento" sheetId="1" r:id="rId1"/><sheet name="Aportes" sheetId="2" r:id="rId2"/><sheet name="Investimentos" sheetId="3" r:id="rId4"/>${tc.length?'<sheet name="Terceiros" sheetId="4" r:id="rId5"/>':''}</sheets><calcPr fullCalcOnLoad="1"/></workbook>`],
+   ['xl/_rels/workbook.xml.rels',`${hd}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/>${tc.length?'<Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet4.xml"/>':''}</Relationships>`],
    ['xl/styles.xml',`${hd}<styleSheet ${ns}><numFmts count="2"><numFmt numFmtId="164" formatCode="&${cor}"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><name val="Arial"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE7E7E7"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="7"><xf/><xf numFmtId="164" applyNumberFormat="1"/><xf numFmtId="165" applyNumberFormat="1"/><xf fontId="1" fillId="2" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf fontId="1" applyFont="1"/><xf numFmtId="164" fontId="1" applyNumberFormat="1" applyFont="1" applyAlignment="1"><alignment horizontal="right"/></xf><xf numFmtId="10" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
    ['xl/worksheets/sheet1.xml',folha('<col min="1" max="1" width="3" customWidth="1"/><col min="2" max="2" width="20" customWidth="1"/><col min="3" max="'+Math.max(3,2+S.analises.length*3)+'" width="19" customWidth="1"/>',R,mg,'<pane xSplit="2" ySplit="1" topLeftCell="C2" activePane="bottomRight" state="frozen"/>')],
    ['xl/worksheets/sheet2.xml',folha('<col min="1" max="3" width="16" customWidth="1"/><col min="4" max="4" width="36" customWidth="1"/>',R2,[],'')],
-   ['xl/worksheets/sheet3.xml',folha('<col min="1" max="1" width="36" customWidth="1"/><col min="2" max="10" width="20" customWidth="1"/>',R3,[],'')]]);
+   ['xl/worksheets/sheet3.xml',folha('<col min="1" max="1" width="36" customWidth="1"/><col min="2" max="11" width="20" customWidth="1"/>',R3,[],'')],
+   ...(tc.length?[['xl/worksheets/sheet4.xml',folha('<col min="1" max="1" width="3" customWidth="1"/><col min="2" max="2" width="20" customWidth="1"/>',R4,[],'')]]:[])]);
 }
 async function lerXlsx(buf){
   const z=await unzip(buf),P=async n=>new DOMParser().parseFromString(await z[n](),'application/xml'),E=(n,t)=>[...n.getElementsByTagNameNS('*',t)];
@@ -587,16 +646,18 @@ function interpretar(folhas){
     const data=x=>{if(typeof x==='number')return x>20000&&x<80000?deSerial(x):null;const s=String(x??'');let m=/^\s*(\d{4})-(\d\d)-(\d\d)/.exec(s);if(m)return iso(+m[1],+m[2],+m[3]);m=/^\s*(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/.exec(s);if(!m)return null;
       const y=+m[3]<100?2000+ +m[3]:+m[3],[a,b]=mdy?[+m[1],+m[2]]:[+m[2],+m[1]];return a>=1&&a<=12&&b>=1&&b<=31?iso(y,a,b):null};
     const cv=x=>typeof x==='number'?Math.round(x*100):lerNum(x);
-    const contas=L.map(l=>({id:uid(),nome:l.nome,r:l.r,tipo:/FGTS|PREV|MOTO|CARRO|VEIC|IMOVE|CASA|APART|APTO|COBERTURA|TERRENO|LOTE/.test(norm(l.nome))?'bem':'fin',arq:false}));
+    const contas=L.map(l=>({id:uid(),nome:l.nome,r:l.r,tipo:/TERCEIR/.test(norm(l.nome))?'terc':/FGTS|PREV|MOTO|CARRO|VEIC|IMOVE|CASA|APART|APTO|COBERTURA|TERRENO|LOTE/.test(norm(l.nome))?'bem':'fin',arq:false}));
     const an=[];let semData=0,ruins=0,ok=0,conf=0;
     for(const x of G){const ds=x.d==null?[]:contas.map(c=>data(g[c.r]?.[x.d])).filter(Boolean),vals={};let tem=false;
-      for(const c of contas){const p=[x.i,x.cc].map(k=>{if(k==null)return 0;const v=cv(g[c.r]?.[k]);if(v==null){ruins++;return 0}return v});if(p[0]||p[1])tem=true;vals[c.id]=c.tipo==='bem'?[p[0]+p[1],0]:p}
+      for(const c of contas){const p=[x.i,x.cc].map(k=>{if(k==null)return 0;const v=cv(g[c.r]?.[k]);if(v==null){ruins++;return 0}return v});if(p[0]||p[1])tem=true;vals[c.id]=c.tipo!=='fin'?[p[0]+p[1],0]:p}
       if(!tem)continue;if(!ds.length){semData++;continue}
       const dt=ds.sort().at(-1),a={id:uid(),data:dt,vals};
-      for(const[rr,q]of[[rs,c=>c.tipo==='fin'],[rp,()=>true]])if(rr>=0){const alvo=[x.i,x.cc,x.d].map(k=>k==null?undefined:g[rr]?.[k]).find(v=>v!==undefined&&v!=='');if(alvo!==undefined){const av=cv(alvo);conf++;if(av!=null&&Math.abs(av-contas.filter(q).reduce((s,c)=>s+vals[c.id][0]+vals[c.id][1],0))<=1)ok++}}
+      for(const[rr,q]of[[rs,c=>c.tipo==='fin'],[rp,c=>c.tipo!=='terc']])if(rr>=0){const alvo=[x.i,x.cc,x.d].map(k=>k==null?undefined:g[rr]?.[k]).find(v=>v!==undefined&&v!=='');if(alvo!==undefined){const av=cv(alvo);conf++;if(av!=null&&Math.abs(av-contas.filter(q).reduce((s,c)=>s+vals[c.id][0]+vals[c.id][1],0))<=1)ok++}}
       const j=an.findIndex(y=>y.data===dt);j>=0?an[j]=a:an.push(a)}
     if(!an.length)continue;
     let meta=0;for(let r=hr;r<g.length&&!meta;r++)for(let c=0;c<(g[r]||[]).length;c++)if(norm(g[r][c])==='META'){for(const k of[c,c+1]){const v=g[r+1]?.[k];if(v!==undefined&&v!==''){meta=cv(v)||0;if(meta)break}}}
+    const ft=nome!=='Terceiros'&&folhas.find(f=>f.nome==='Terceiros'),te=ft&&interpretar([ft]);
+    if(te){te.contas.forEach(c=>{c.tipo='terc';contas.push(c)});for(const a of te.an){const v=Object.fromEntries(Object.entries(a.vals).map(([k,x])=>[k,[x[0]+x[1],0]])),e=an.find(x=>x.data===a.data);if(e)Object.assign(e.vals,v);else an.push({...a,vals:v})}for(const a of an)for(const c of contas)a.vals[c.id]??=[0,0]}
     contas.forEach(c=>delete c.r);an.sort((a,b)=>a.data<b.data?-1:1);
     // aba Aportes, quando o arquivo foi exportado por este app
     const movs=[],ap=folhas.find(f=>norm(f.nome)==='APORTES');if(ap&&norm(ap.g[0]?.[0])==='DATA'&&norm(ap.g[0]?.[1])==='TIPO')for(const l of ap.g.slice(1)){const d=data(l?.[0]),v=cv(l?.[2]);if(d&&v)movs.push({id:uid(),data:d,tipo:norm(l[1])==='RETIRADA'?'retirada':'aporte',valor:Math.abs(v),nota:String(l[3]??'')})}
@@ -604,7 +665,7 @@ function interpretar(folhas){
   return null}
 function aplicar(imp){ // junta ao que já existe: mesma data é substituída, mesmo nome é a mesma conta
   const mapa={};for(const c of imp.contas){const e=S.contas.find(x=>norm(x.nome)===norm(c.nome));if(e)mapa[c.id]=e.id;else{S.contas.push(c);mapa[c.id]=c.id}}
-  for(const a of imp.an){const vals={};for(const k in a.vals){const c=S.contas.find(x=>x.id===mapa[k]),v=a.vals[k];vals[mapa[k]]=c.tipo==='bem'?[v[0]+v[1],0]:v}
+  for(const a of imp.an){const vals={};for(const k in a.vals){const c=S.contas.find(x=>x.id===mapa[k]),v=a.vals[k];vals[mapa[k]]=c.tipo!=='fin'?[v[0]+v[1],0]:v}
     const e=S.analises.find(x=>x.data===a.data);e?e.vals={...e.vals,...vals}:S.analises.push({id:a.id,data:a.data,vals})}
   for(const m of imp.movs)if(!S.movs.some(x=>x.data===m.data&&x.tipo===m.tipo&&x.valor===m.valor&&x.nota===m.nota))S.movs.push(m);
   if(imp.meta)S.meta=imp.meta}
@@ -625,10 +686,10 @@ function previa(p,q){
   const marca=(id,t)=>p&&q?`<label class="row" style="background:var(--card);border-radius:14px;margin-bottom:10px;border:0"><b>${t}</b><input type="checkbox" id="${id}" checked style="width:24px;height:24px;min-height:0;flex:none;appearance:auto;-webkit-appearance:auto"></label>`:'';
   if(p){const u=p.an.at(-1),sm=f=>p.contas.filter(f).reduce((s,c)=>s+u.vals[c.id][0]+u.vals[c.id][1],0),rep=p.an.filter(a=>S.analises.some(x=>x.data===a.data)).length;
    h+=marca('qa','Importar as análises')+`<div class="list">${ln('Análises',p.an.length)}${ln('Período',dBR(p.an[0].data)+' a '+dBR(u.data))}${p.movs.length?ln('Aportes e retiradas',p.movs.length):''}${p.meta?ln('Meta',brl(p.meta)):''}</div>
-   ${tit('Última análise')}<div class="list">${ln('Financeiro',brl(sm(c=>c.tipo==='fin')))}${ln('Patrimônio',brl(sm(()=>true)))}</div>
+   ${tit('Última análise')}<div class="list">${ln('Financeiro',brl(sm(c=>c.tipo==='fin')))}${ln('Patrimônio',brl(sm(c=>c.tipo!=='terc')))}</div>
    ${p.conf?`<p class="small muted" style="margin-top:10px">${p.ok===p.conf?'Todos os totais batem com os da planilha.':`${p.ok} de ${p.conf} totais batem com os da planilha. Confira abaixo se cada conta está no grupo certo.`}</p>`:''}
-   ${p.semData?`<p class="note" style="margin-top:12px">${p.semData} análise(s) sem data ficaram de fora.</p>`:''}${p.ruins?`<p class="note" style="margin-top:12px">${p.ruins} célula(s) sem número foram lidas como zero.</p>`:''}${rep?`<p class="note" style="margin-top:12px">${rep} análise(s) com a mesma data serão atualizadas.</p>`:''}
-   ${tit('Contas encontradas')}<div class="list">${p.contas.map(c=>ln(esc(c.nome),`<span class="muted small">${c.tipo==='fin'?'Financeiro':'Bem ou reserva'}</span>`)).join('')}</div><p class="small muted" style="margin:10px auto 28px">O grupo de cada conta pode ser mudado em Ajustes.</p>`}
+   ${p.semData?`<p class="note" style="margin-top:12px">${p.semData} análise(s) sem data ficaram de fora.</p>`:''}${p.ruins?`<p class="note" style="margin-top:12px">${p.ruins} célula(s) sem número foram lidas como zero.</p>`:''}${rep?`<p class="note" style="margin-top:12px">${rep} análise(s) com a mesma data serão atualizadas.${S.contas.some(c=>c.tipo==='terc'&&S.analises.some(a=>val(a,c.id)))?' O dinheiro de outra pessoa que você separou pode voltar a somar no banco. Nesse caso, desmarque ou cancele.':''}</p>`:''}
+   ${tit('Contas encontradas')}<div class="list">${p.contas.map(c=>ln(esc(c.nome),`<span class="muted small">${GRUPO[c.tipo][0]}</span>`)).join('')}</div><p class="small muted" style="margin:10px auto 28px">O grupo de cada conta pode ser mudado em Ajustes.</p>`}
   let N=[];
   if(q){N=novosInv(q.L);const sm=f=>q.L.reduce((s,i)=>s+f(i),0),ja=q.L.length-N.length;
    h+=marca('qi','Importar os investimentos')+`<div class="list">${ln('Investimentos',q.L.length)}${ln('Valor de compra',brl(sm(i=>i.compra)))}${ln('Bruto',brl(sm(i=>i.bruto)))}${ln('IR',brl(sm(i=>i.ir)))}${ln('Líquido',brl(sm(liq)))}</div><p class="small muted" style="margin-top:10px">Compare com a linha de total da planilha.</p>
@@ -648,14 +709,14 @@ const A={
   editar(b){const a=S.analises.find(x=>x.id===b.dataset.id),vals={};for(const c of S.contas)vals[c.id]=(a.vals[c.id]||[0,0]).map(campo);formAnalise({id:a.id,data:a.data,vals})},
   mov(b){formMov(b.dataset.id,b.dataset.d)}, conta(b){formConta(b.dataset.id,b.dataset.t)}, meta:formMeta, instalar, backup,
   per(b){H.periodo=b.dataset.p;render()}, vista(b){H.vista=b.dataset.v;render()}, cart(){tab='cart';render();scrollTo(0,0)},
-  inv(b){verInv(b.dataset.id)}, novoinv(){formInv()}, baixas:baixarVencidos,
+  inv(b){verInv(b.dataset.id)}, novoinv(){formInv()}, baixas:baixarVencidos, ics:lembretes,
   verconta(b){H.vista='analises';H.serie=b.dataset.id;tab='hist';render();scrollTo(0,0)},
   importar(){$('#file').value='';$('#file').click()},
   async xlsx(){if(!S.analises.length&&!S.inv.length)return toast('Ainda não há dados para exportar');await entregar(gerarXlsx(),`patrimonio-${hoje()}.xlsx`)},
   async zerar(){if(await perguntar('Apagar todos os dados?','Análises, carteira, contas, aportes e meta serão apagados deste aparelho. Só um backup traz de volta.','Apagar tudo',true)){S=novo();localStorage.removeItem(DRAFT);H.serie='geral';salvar();tab='inicio';render();toast('Dados apagados')}}
 };
 document.addEventListener('click',e=>{const t=e.target.closest('[data-tab]');if(t){tab=t.dataset.tab;render();scrollTo(0,0);return}const b=e.target.closest('[data-a]');if(b)A[b.dataset.a](b)});
-document.addEventListener('change',e=>{if(e.target.id==='ordem'){ORD=e.target.value;render()}if(e.target.id==='serie'){H.serie=e.target.value;grafico()}if(e.target.id==='file'&&e.target.files[0]){const f=e.target.files[0];importar(f).finally(()=>{e.target.value=''})}});
+document.addEventListener('change',e=>{if(e.target.id==='metam'){META_M=+e.target.value;$('#metar').innerHTML=contaMeta(tot(S.analises.at(-1)))}if(e.target.id==='ordem'){ORD=e.target.value;render()}if(e.target.id==='serie'){H.serie=e.target.value;grafico()}if(e.target.id==='file'&&e.target.files[0]){const f=e.target.files[0];importar(f).finally(()=>{e.target.value=''})}});
 render();
 if('serviceWorker'in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
